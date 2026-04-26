@@ -1414,8 +1414,17 @@
                 currentStepIndex++;
                 if (currentStepIndex >= workoutSteps.length) {
                     playBellSound(3); // 3 bells at workout end
-                    stopWorkout();
-                    alert('Workout Complete! Great job!');
+                    if (timerInterval) {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                    }
+                    isPaused = false;
+                    document.getElementById('timerDisplay').textContent = 'DONE!';
+                    document.getElementById('timerRoundCounter').textContent = '';
+                    document.getElementById('timerSection').textContent = 'WORKOUT COMPLETE';
+                    document.getElementById('timerExerciseName').textContent = 'Great job!';
+                    document.getElementById('timerExerciseDetail').textContent = '';
+                    document.getElementById('timerCombo').textContent = '';
                     return;
                 }
                 
