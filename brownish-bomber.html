@@ -943,19 +943,16 @@
             }
 
             function generateCombo(length) {
+                if (Math.random() < 0.5) {
+                    const eligible = classicCombos.filter(c => c.split('-').length <= length);
+                    if (eligible.length > 0) {
+                        return eligible[Math.floor(Math.random() * eligible.length)];
+                    }
+                }
                 const combo = [];
                 for (let i = 0; i < length; i++) {
                     // Favor jabs and crosses early, hooks and uppercuts later
-                    let punch;
-                    if (Math.random() < 0.5) {
-                        const combo_id = Math.floor(Math.random() * classicCombos.length);
-                        return classicCombos[combo_id];
-                    } else if (i === 0) {
-                        // Start with jab or cross
-                        punch = Math.random() < 0.8 ? 1 : 2;
-                    } else {
-                        punch = Math.floor(Math.random() * 6) + 1;
-                    }
+                    const punch = i === 0 ? (Math.random() < 0.8 ? 1 : 2) : Math.floor(Math.random() * 6) + 1;
                     combo.push(punch);
                 }
                 return combo.join('-');
