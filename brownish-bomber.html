@@ -951,11 +951,62 @@
                 }
                 const combo = [];
                 for (let i = 0; i < length; i++) {
-                    // Favor jabs and crosses early, hooks and uppercuts later
-                    const punch = i === 0 ? (Math.random() < 0.8 ? 1 : 2) : Math.floor(Math.random() * 6) + 1;
-                    combo.push(punch);
+                    if (i === 0) {
+                        combo.push(Math.random() < 0.8 ? 1 : 2);
+                    } else {
+                        // Find the last numeric punch to enforce hand alternation
+                        let lastNum = null;
+                        for (let j = combo.length - 1; j >= 0; j--) {
+                            const n = parseInt(combo[j]);
+                            if (!isNaN(n)) { lastNum = n; break; }
+                        }
+                        if (lastNum === null) {
+                            // After a run of defensive moves, any punch is fine
+                            combo.push(Math.floor(Math.random() * 6) + 1);
+                        } else if (lastNum === 1 && Math.random() < 0.25) {
+                            // Allow double jab (1-1) 25% of the time — a classic setup
+                            combo.push(1);
+                        } else {
+                            // Alternate hand: odd = lead/left (1,3,5), even = rear/right (2,4,6)
+                            const lastIsLeft = lastNum % 2 !== 0;
+                            const options = lastIsLeft ? [2, 4, 6] : [1, 3, 5];
+                            combo.push(options[Math.floor(Math.random() * options.length)]);
+                        }
+                    }
                 }
                 return combo.join('-');
+            }
+
+            function buildWorkoutData(comboLength, warmupRounds, techniqueRounds, burnoutRounds, conditioningRounds) {
+                const data = { warmup: [], technique: [], burnout: [], conditioning: [] };
+
+                for (let r = 0; r < warmupRounds; r++) {
+                    data.warmup.push({ exercises: getRandomItems(warmupExercises, 3) });
+                }
+
+                const minLength = 3;
+                const lengthRange = comboLength - minLength;
+                for (let r = 1; r <= techniqueRounds; r++) {
+                    const progress = (r - 1) / Math.max(techniqueRounds - 1, 1);
+                    const currentLength = Math.round(minLength + (lengthRange * progress));
+                    data.technique.push({ sequence: generateCombo(currentLength) });
+                }
+
+                const minBurnoutLength = Math.max(3, Math.ceil(comboLength * 0.6));
+                const burnoutLengthRange = comboLength - minBurnoutLength;
+                for (let r = 1; r <= burnoutRounds; r++) {
+                    const progress = (r - 1) / Math.max(burnoutRounds - 1, 1);
+                    const currentLength = Math.round(minBurnoutLength + (burnoutLengthRange * progress));
+                    const intensityType = r % 2 === 1 ? 'MAX SPEED' : 'MAX POWER';
+                    const sequences = [generateCombo(currentLength), generateCombo(currentLength), generateCombo(currentLength)];
+                    data.burnout.push({ sequences, intensityType });
+                }
+
+                for (let r = 0; r < conditioningRounds; r++) {
+                    data.conditioning.push({ exercises: getRandomItems(conditioningExercises, 3) });
+                }
+
+                return data;
             }
 
             function getComboDescription(sequence) {
@@ -964,16 +1015,16 @@
                 return names.join(', ');
             }
 
-            function generateWarmupSection(warmupRounds) {
+            function generateWarmupSection(warmupData, startRound) {
+                const rounds = warmupData.length;
                 let html = `
                 <div class="section">
-                    <div class="section-header warmup">🔥 Warm-Up (${warmupRounds} rounds)</div>
+                    <div class="section-header warmup">🔥 Warm-Up (${rounds} rounds)</div>
                     <div class="section-content">
             `;
-                for (let r = 0; r < warmupRounds; r++) {
-                    const exercises = getRandomItems(warmupExercises, 3);
-                    html += `<div class="round"><div class="round-number">Round ${r + 1}</div>`;
-                    exercises.forEach(ex => {
+                warmupData.forEach((round, r) => {
+                    html += `<div class="round"><div class="round-number">Round ${startRound + r}</div>`;
+                    round.exercises.forEach(ex => {
                         html += `
                         <div class="exercise-item">
                             <div class="exercise-name">${ex.name}</div>
@@ -982,27 +1033,21 @@
                     `;
                     });
                     html += `</div>`;
-                }
+                });
                 html += `</div></div>`;
                 return html;
             }
 
-            function generateTechniqueSection(maxComboLength, techniqueRounds, startRound) {
-                // Start at length 3, build up to max
-                const minLength = 3;
-                const lengthRange = maxComboLength - minLength;
-
+            function generateTechniqueSection(techniqueData, startRound) {
+                const rounds = techniqueData.length;
                 let html = `
                 <div class="section">
-                    <div class="section-header technique">🎯 Technique (${techniqueRounds} rounds)</div>
+                    <div class="section-header technique">🎯 Technique (${rounds} rounds)</div>
                     <div class="section-content">
             `;
-                for (let r = 1; r <= techniqueRounds; r++) {
-                    // Progressive length: starts at minLength, builds to maxComboLength
-                    const progress = (r - 1) / Math.max(techniqueRounds - 1, 1);
-                    const currentLength = Math.round(minLength + (lengthRange * progress));
-                    const sequence = generateCombo(currentLength);
-                    html += `<div class="round"><div class="round-number">Round ${startRound + r - 1}</div>`;
+                techniqueData.forEach((round, r) => {
+                    const { sequence } = round;
+                    html += `<div class="round"><div class="round-number">Round ${startRound + r}</div>`;
                     html += `
                     <div class="combo">
                         <div class="combo-sequence">${sequence}</div>
@@ -1010,63 +1055,51 @@
                     </div>
                 `;
                     html += `</div>`;
-                    if (r < techniqueRounds) {
+                    if (r < rounds - 1) {
                         html += `<div class="rest-period">⏱️ Rest - 1 Minute</div>`;
                     }
-                }
+                });
                 html += `</div></div>`;
                 return html;
             }
 
-            function generateBurnoutSection(maxComboLength, burnoutRounds, startRound) {
-                // Burnout uses longer combos (last 60% of the length range)
-                const minBurnoutLength = Math.max(3, Math.ceil(maxComboLength * 0.6));
-                const lengthRange = maxComboLength - minBurnoutLength;
-
+            function generateBurnoutSection(burnoutData, startRound) {
+                const rounds = burnoutData.length;
                 let html = `
                 <div class="section">
-                    <div class="section-header burnout">💥 Burn-Out (${burnoutRounds} rounds)</div>
+                    <div class="section-header burnout">💥 Burn-Out (${rounds} rounds)</div>
                     <div class="section-content">
             `;
-                for (let r = 1; r <= burnoutRounds; r++) {
-                    // Progressive length for burnout too
-                    const progress = (r - 1) / Math.max(burnoutRounds - 1, 1);
-                    const currentLength = Math.round(minBurnoutLength + (lengthRange * progress));
-                    
-                    // Alternate between MAX SPEED and MAX POWER
-                    const isSpeedRound = r % 2 === 1;
-                    const intensityType = isSpeedRound ? 'MAX SPEED' : 'MAX POWER';
-
-                    html += `<div class="round"><div class="round-number">Round ${startRound + r - 1} - ${intensityType}</div>`;
-                    // 2 combos per burnout round
-                    for (let c = 0; c < 2; c++) {
-                        const sequence = generateCombo(currentLength);
+                burnoutData.forEach((round, r) => {
+                    const { sequences, intensityType } = round;
+                    html += `<div class="round"><div class="round-number">Round ${startRound + r} - ${intensityType}</div>`;
+                    sequences.forEach((sequence, m) => {
                         html += `
                         <div class="combo">
                             <div class="combo-sequence">${sequence}</div>
-                            <div class="combo-description">${intensityType} - 30 seconds, no rest between combos</div>
+                            <div class="combo-description">${getComboDescription(sequence)} — ${intensityType}, 1 minute</div>
                         </div>
                     `;
-                    }
+                    });
                     html += `</div>`;
-                    if (r < burnoutRounds) {
-                        html += `<div class="rest-period">⏱️ Rest - 30 Seconds</div>`;
+                    if (r < rounds - 1) {
+                        html += `<div class="rest-period">⏱️ Rest - 1 Minute</div>`;
                     }
-                }
+                });
                 html += `</div></div>`;
                 return html;
             }
 
-            function generateConditioningSection(conditioningRounds, startRound) {
+            function generateConditioningSection(conditioningData, startRound) {
+                const rounds = conditioningData.length;
                 let html = `
                 <div class="section">
-                    <div class="section-header conditioning">💪 Conditioning (${conditioningRounds} rounds)</div>
+                    <div class="section-header conditioning">💪 Conditioning (${rounds} rounds)</div>
                     <div class="section-content">
             `;
-                for (let r = 0; r < conditioningRounds; r++) {
-                    const exercises = getRandomItems(conditioningExercises, 3);
+                conditioningData.forEach((round, r) => {
                     html += `<div class="round"><div class="round-number">Round ${startRound + r}</div>`;
-                    exercises.forEach((ex, i) => {
+                    round.exercises.forEach((ex, i) => {
                         html += `
                         <div class="exercise-item">
                             <div class="exercise-name">${ex.name}</div>
@@ -1075,10 +1108,10 @@
                     `;
                     });
                     html += `</div>`;
-                    if (r < conditioningRounds - 1) {
+                    if (r < rounds - 1) {
                         html += `<div class="rest-period">⏱️ Rest - 1 Minute</div>`;
                     }
-                }
+                });
                 html += `</div></div>`;
                 return html;
             }
@@ -1157,15 +1190,13 @@
                 }
             }
 
-            function buildWorkoutSteps(comboLength, warmupRounds, techniqueRounds, burnoutRounds, conditioningRounds) {
+            function buildWorkoutSteps(workoutData, warmupRounds, techniqueRounds, burnoutRounds, conditioningRounds) {
                 const steps = [];
                 let roundNum = 1;
-                const totalRounds = warmupRounds + techniqueRounds + burnoutRounds + conditioningRounds;
+                const totalRoundCount = warmupRounds + techniqueRounds + burnoutRounds + conditioningRounds;
 
-                // Warm-up: each warmup round is 3 minutes, exercises change every minute
-                for (let r = 0; r < warmupRounds; r++) {
-                    const exercises = getRandomItems(warmupExercises, 3);
-                    exercises.forEach(ex => {
+                workoutData.warmup.forEach(round => {
+                    round.exercises.forEach(ex => {
                         steps.push({
                             section: 'WARM-UP',
                             name: ex.name,
@@ -1175,8 +1206,7 @@
                             round: roundNum
                         });
                     });
-                    // Always add a rest between rounds unless this is the final round
-                    if (roundNum < totalRounds) {
+                    if (roundNum < totalRoundCount) {
                         steps.push({
                             section: 'REST',
                             name: 'Rest',
@@ -1187,25 +1217,19 @@
                         });
                     }
                     roundNum++;
-                }
+                });
 
-                // Technique steps
-                const minLength = 3;
-                const lengthRange = comboLength - minLength;
-                for (let r = 1; r <= techniqueRounds; r++) {
-                    const progress = (r - 1) / Math.max(techniqueRounds - 1, 1);
-                    const currentLength = Math.round(minLength + (lengthRange * progress));
-                    const sequence = generateCombo(currentLength);
+                workoutData.technique.forEach(round => {
+                    const { sequence } = round;
                     steps.push({
                         section: 'TECHNIQUE',
                         name: `Round ${roundNum}`,
                         detail: getComboDescription(sequence),
-                        duration: 180, // 3 minutes per technique round
+                        duration: 180,
                         combo: sequence,
                         round: roundNum
                     });
-                    // Add rest between technique rounds (and between this and next round)
-                    if (roundNum < totalRounds) {
+                    if (roundNum < totalRoundCount) {
                         steps.push({
                             section: 'REST',
                             name: 'Rest',
@@ -1216,20 +1240,11 @@
                         });
                     }
                     roundNum++;
-                }
+                });
 
-                // Burnout steps
-                const minBurnoutLength = Math.max(3, Math.ceil(comboLength * 0.6));
-                const burnoutLengthRange = comboLength - minBurnoutLength;
-                // Burnout: each burnout round is 3 minutes, exercises change every minute
-                for (let r = 1; r <= burnoutRounds; r++) {
-                    const progress = (r - 1) / Math.max(burnoutRounds - 1, 1);
-                    const currentLength = Math.round(minBurnoutLength + (burnoutLengthRange * progress));
-                    const isSpeedRound = r % 2 === 1;
-                    const intensityType = isSpeedRound ? 'MAX SPEED' : 'MAX POWER';
-
-                    for (let m = 0; m < 3; m++) {
-                        const sequence = generateCombo(currentLength);
+                workoutData.burnout.forEach(round => {
+                    const { sequences, intensityType } = round;
+                    sequences.forEach((sequence, m) => {
                         steps.push({
                             section: `BURN-OUT - ${intensityType}`,
                             name: `Round ${roundNum} - ${intensityType}`,
@@ -1238,9 +1253,8 @@
                             combo: sequence,
                             round: roundNum
                         });
-                    }
-                    // Rest between rounds
-                    if (roundNum < totalRounds) {
+                    });
+                    if (roundNum < totalRoundCount) {
                         steps.push({
                             section: 'REST',
                             name: 'Rest',
@@ -1251,13 +1265,10 @@
                         });
                     }
                     roundNum++;
-                }
+                });
 
-                // Conditioning steps
-                // Conditioning: each conditioning round is 3 minutes, exercises change every minute
-                for (let r = 0; r < conditioningRounds; r++) {
-                    const exercises = getRandomItems(conditioningExercises, 3);
-                    exercises.forEach((ex) => {
+                workoutData.conditioning.forEach((round) => {
+                    round.exercises.forEach((ex) => {
                         steps.push({
                             section: 'CONDITIONING',
                             name: ex.name,
@@ -1268,7 +1279,7 @@
                         });
                     });
                     // Rest between rounds
-                    if (roundNum < totalRounds) {
+                    if (roundNum < totalRoundCount) {
                         steps.push({
                             section: 'REST',
                             name: 'Rest',
@@ -1279,7 +1290,7 @@
                         });
                     }
                     roundNum++;
-                }
+                });
 
                 return steps;
             }
@@ -1295,19 +1306,22 @@
                 const techniqueRounds = Math.max(1, Math.round(remainingRounds * 0.5));
                 const burnoutRounds = Math.max(1, remainingRounds - techniqueRounds);
 
+                // Generate all random data once so the displayed workout and the timer use identical content
+                const workoutData = buildWorkoutData(comboLength, warmupRounds, techniqueRounds, burnoutRounds, conditioningRounds);
+
                 let currentRound = 1;
                 let html = '';
 
-                html += generateWarmupSection(warmupRounds);
+                html += generateWarmupSection(workoutData.warmup, currentRound);
                 currentRound += warmupRounds;
 
-                html += generateTechniqueSection(comboLength, techniqueRounds, currentRound);
+                html += generateTechniqueSection(workoutData.technique, currentRound);
                 currentRound += techniqueRounds;
 
-                html += generateBurnoutSection(comboLength, burnoutRounds, currentRound);
+                html += generateBurnoutSection(workoutData.burnout, currentRound);
                 currentRound += burnoutRounds;
 
-                html += generateConditioningSection(conditioningRounds, currentRound);
+                html += generateConditioningSection(workoutData.conditioning, currentRound);
 
                 document.getElementById('workoutContent').innerHTML = html;
                 document.getElementById('workoutDisplay').classList.add('active');
@@ -1315,8 +1329,8 @@
                     behavior: 'smooth'
                 });
 
-                // Build workout steps for timer
-                workoutSteps = buildWorkoutSteps(comboLength, warmupRounds, techniqueRounds, burnoutRounds, conditioningRounds);
+                // Build workout steps for timer from the same data
+                workoutSteps = buildWorkoutSteps(workoutData, warmupRounds, techniqueRounds, burnoutRounds, conditioningRounds);
                 totalRounds = warmupRounds + techniqueRounds + burnoutRounds + conditioningRounds;
             }
 
@@ -1334,17 +1348,17 @@
                 document.getElementById('timerDisplay').textContent = formatTime(timeRemaining);
                 document.getElementById('timerSection').textContent = step.section;
 
-                // If we're within the last 10 seconds of this step, show "Up next:" with the next step
+                // In the last 25 seconds of a step, preview the next exercise (skip if next is a rest)
                 const next = workoutSteps[currentStepIndex + 1];
-                // Don't show "Up next" when next activity is a rest period
-                if (next && timeRemaining <= 10 && next.section !== 'REST') {
+                if (next && timeRemaining <= 25 && next.section !== 'REST') {
                     document.getElementById('timerExerciseName').textContent = `Up next: ${next.name}`;
                     document.getElementById('timerExerciseDetail').textContent = next.detail || '';
+                    document.getElementById('timerCombo').textContent = next.combo || '';
                 } else {
                     document.getElementById('timerExerciseName').textContent = step.name;
                     document.getElementById('timerExerciseDetail').textContent = step.detail;
+                    document.getElementById('timerCombo').textContent = step.combo || '';
                 }
-                document.getElementById('timerCombo').textContent = step.combo || '';
                 document.getElementById('timerRoundCounter').textContent = `${step.round} / ${totalRounds}`;
             }
 
