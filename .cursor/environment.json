@@ -1,0 +1,20 @@
+{
+  "name": "Brownish Bomber & KRRL-01",
+  "install": "python3 -m pip install --user -r krrl-01/requirements.txt",
+  "terminals": [
+    {
+      "name": "krrl-console",
+      "command": "cd krrl-01 && PYTHONPATH=host python3 -m krrl --dry-run --port 8080",
+      "description": "KRRL-01 lathe operator console against the Mega simulator (dry-run). http://localhost:8080"
+    },
+    {
+      "name": "bomber-static",
+      "command": "python3 -m http.server 8000",
+      "description": "Static server for the workout generator. http://localhost:8000/brownish-bomber.html"
+    }
+  ],
+  "ports": [
+    { "name": "krrl-console", "port": 8080 },
+    { "name": "bomber", "port": 8000 }
+  ]
+}
